@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D迷路ゲーム</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #10217e; /* ダークブルーの背景 */
+            color: #ecf0f1; /* 明るいテキストカラー */
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            padding: 20px;
+            background-color: #262626; /* コンテナの背景色 */
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        #start-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+        h1 {
+            color: #f1c40f; /* ゴールドのタイトル */
+            margin-bottom: 5px;
+        }
+        label {
+            font-size: 16px;
+            margin-top: 5px;
+        }
+        select, button {
+            padding: 10px 15px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        select {
+            background-color: #4a667a;
+            color: #ecf0f1;
+            border: 1px solid #7f8c8d;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        #game-container {
+            display: none;
+            flex-direction: row;
+            align-items: flex-start;
+            gap: 20px;
+        }
+        #main-view {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+        #mazeCanvas3D {
+            border: 2px solid black;
+            background-color: #333;
+        }
+        #mazeCanvas2D {
+            border: 2px solid #7f8c8d;
+            background-color: #fff;
+        }
+        #controls {
+            display: flex;
+            gap: 10px;
+        }
+        #message {
+            font-size: 20px;
+            font-weight: bold;
+            color: #2ecc71; /* 緑色のメッセージ */
+            min-height: 24px;
+        }
+        #retry-button {
+            background-color: #e67e22;
+        }
+        #retry-button:hover {
+            background-color: #d35400;
+        }
+        #giveUpButton {
+            background-color: #e74c3c;
+        }
+        #giveUpButton:hover {
+            background-color: #c0392b;
+        }
+        #autoPlayButton {
+            background-color: #9b59b6;
+        }
+        #autoPlayButton:hover {
+            background-color: #8e44ad;
+        }
+    </style>
+</head>
+<body>
+    <img id="mobImage" src="mob.png" style="display:none;">
+    <img id="goalImage" src="goal.png" style="display:none;">
+    <div id="start-screen" class="container">
+        <h1>3D迷路ゲーム</h1>
+
+    <label for="mazeSize">迷路サイズ:</label>
+    <select id="mazeSize">
+        <option value="10,10">10x10 (正方形)</option>
+        <option value="15,15">15x15 (正方形)</option>
+        <option value="20,20">20x20 (正方形)</option>
+        <option value="30,30">30x30 (正方形)</option>
+        <option value="50,50">50x50 (正方形)</option>
+        <option value="100,100">100x100 (正方形)</option>
+        <option value="100,200">100x200 (縦長)</option>
+    </select>
+        <label for="mazeAlgorithm">迷路生成アルゴリズム:</label>
+        <select id="mazeAlgorithm">
+            <option value="dfs">深さ優先探索 (DFS)</option>
+            <option value="prim">プリム法</option>
+            <option value="recursiveDivision">再帰分割法</option>
+        </select>
+        <label for="autoPlaySpeed">オートプレイ速度:</label>
+        <select id="autoPlaySpeed">
+            <option value="500">遅い</option>
+            <option value="200" selected>普通</option>
+            <option value="100">速い</option>
+            <option value="50">非常に速い</option>
+        </select>
+        <label for="mapMode">2Dマップ表示:</label>
+        <select id="mapMode">
+            <option value="full">全体表示</option>
+            <option value="challenge">踏破した部分のみ</option>
+        </select>
+        <button id="startButton">ゲーム開始</button>
+    </div>
+
+    <div id="game-container" class="container">
+        <div id="main-view">
+            <canvas id="mazeCanvas3D" width="800" height="600"></canvas>
+            <div id="message"></div>
+            <div id="controls">
+                <button id="retry-button" style="display:none;">もう一度プレイ</button>
+                <button id="giveUpButton">ギブアップ</button>
+                <button id="autoPlayButton">オートプレイ</button>
+            </div>
+        </div>
+        <canvas id="mazeCanvas2D" width="300" height="600"></canvas>
+    </div>
+
+    <script>
+        const canvas3D = document.getElementById('mazeCanvas3D');
+    const ctx3D = canvas3D.getContext('2d');
+    const canvas2D = document.getElementById('mazeCanvas2D');
+    const ctx2D = canvas2D.getContext('2d');
+    const messageDiv = document.getElementById('message');
+    const retryButton = document.getElementById('retry-button');
+    const giveUpButton = document.getElementById('giveUpButton');
+    const autoPlayButton = document.getElementById('autoPlayButton');
+    const startButton = document.getElementById('startButton');
+    const mazeSizeSelect = document.getElementById('mazeSize');
+    const mazeAlgorithmSelect = document.getElementById('mazeAlgorithm');
+    const startScreen = document.getElementById('start-screen');
+    const gameContainer = document.getElementById('game-container');
+    const autoPlaySpeedSelect = document.getElementById('autoPlaySpeed');
+    const mapModeSelect = document.getElementById('mapMode');
+
+    let currentMazeRows = 10;
+    let currentMazeCols = 10;
+    let maze = [];
+    let player = { x: 0, y: 0, direction: 1 }; // 0:北, 1:東, 2:南, 3:西
+    let start = { x: 0, y: 0 };
+    let goal = { x: currentMazeCols - 1, y: currentMazeRows - 1 };
+    let visitedPath = [];
+
+    let isChallengeMode = false;
+    let isAutoPlaying = false;
+    let autoPlayInterval = null;
+    let mobMovementTimeout = null;
+    let pathfindingSolution = [];
+
+    // モブの数を設定
+    const numOfMobs = 3; 
+    // モブのデータ構造
+    let mobs = []; 
+    const mobImage = document.getElementById('mobImage');
+    
+    // 画面の明るさに関する変数
+    let isScreenDimmed = false;
+    let dimTimer = null;
+    const dimDuration = 3000; // 3秒
+    
+    // モブに引きずられている状態を管理する変数
+    let isBeingDragged = false;
+    let draggingMob = null;
+
+    document.addEventListener('DOMContentLoaded', initializeGame);
+
+    function initializeGame() {
+        startButton.addEventListener('click', () => {
+            const [cols, rows] = mazeSizeSelect.value.split(',').map(val => Number(val));
+            currentMazeCols = cols;
+            currentMazeRows = rows;
+            goal = { x: currentMazeCols - 1, y: currentMazeRows - 1 };
+            isChallengeMode = mapModeSelect.value === 'challenge';
+            startScreen.style.display = 'none';
+            gameContainer.style.display = 'flex';
+            startGame();
+        });
+
+        retryButton.addEventListener('click', () => {
+            const [cols, rows] = mazeSizeSelect.value.split(',').map(val => Number(val));
+            currentMazeCols = cols;
+            currentMazeRows = rows;
+            goal = { x: currentMazeCols - 1, y: currentMazeRows - 1 };
+            isChallengeMode = mapModeSelect.value === 'challenge';
+            startScreen.style.display = 'flex';
+            gameContainer.style.display = 'none';
+            messageDiv.textContent = "";
+            retryButton.style.display = 'none';
+            autoPlayButton.textContent = "オートプレイ";
+            isAutoPlaying = false;
+            isBeingDragged = false;
+            clearInterval(autoPlayInterval);
+            clearTimeout(mobMovementTimeout);
+            document.removeEventListener('keydown', handleKeyPress);
+            // タイマーをクリア
+            if (dimTimer) {
+                clearTimeout(dimTimer);
+                isScreenDimmed = false;
+                dimTimer = null;
+            }
+        });
+
+        giveUpButton.addEventListener('click', () => {
+            if (confirm("本当にギブアップしますか？")) {
+                const [cols, rows] = mazeSizeSelect.value.split(',').map(val => Number(val));
+                currentMazeCols = cols;
+                currentMazeRows = rows;
+                goal = { x: currentMazeCols - 1, y: currentMazeRows - 1 };
+                isChallengeMode = mapModeSelect.value === 'challenge';
+                startScreen.style.display = 'flex';
+                gameContainer.style.display = 'none';
+                messageDiv.textContent = "";
+                retryButton.style.display = 'none';
+                autoPlayButton.textContent = "オートプレイ";
+                isAutoPlaying = false;
+                isBeingDragged = false;
+                clearInterval(autoPlayInterval);
+                clearTimeout(mobMovementTimeout);
+                document.removeEventListener('keydown', handleKeyPress);
+                // タイマーをクリア
+                if (dimTimer) {
+                    clearTimeout(dimTimer);
+                    isScreenDimmed = false;
+                    dimTimer = null;
+                }
+            }
+        });
+
+        autoPlayButton.addEventListener('click', toggleAutoPlay);
+    }
+
+    function initializeMaze(rows, cols, allWalls = true) {
+        maze = Array(rows).fill(null).map(() => Array(cols).fill(null).map(() => ({
+            top: allWalls, right: allWalls, bottom: allWalls, left: allWalls, visited: false
+        })));
+        visitedPath = [];
+    }
+    
+    // モブの初期化
+    function initMobs() {
+        mobs = [];
+        let attempts = 0;
+        const maxAttempts = currentMazeCols * currentMazeRows * 10;
+
+        for (let i = 0; i < numOfMobs; i++) {
+            let x, y;
+            let foundSpot = false;
+            attempts = 0;
+            do {
+                x = Math.floor(Math.random() * currentMazeCols);
+                y = Math.floor(Math.random() * currentMazeRows);
+                attempts++;
+                if ((x !== start.x || y !== start.y) && (x !== goal.x || y !== goal.y)) {
+                    foundSpot = true;
+                }
+            } while (!foundSpot && attempts < maxAttempts);
+
+            if (foundSpot) {
+                mobs.push({
+                    x: x,
+                    y: y,
+                    direction: 0, 
+                    image: mobImage
+                });
+            }
+        }
+    }
+
+    // 画面を暗くする効果
+    function startDimEffect(mob) {
+        if (!isBeingDragged) {
+            isScreenDimmed = true;
+            isBeingDragged = true;
+            draggingMob = mob; // 捕まえたモブを記録
+            messageDiv.textContent = "モブに引きずられている！";
+            
+            // プレイヤーをモブの位置に即座に同期
+            player.x = draggingMob.x;
+            player.y = draggingMob.y;
+
+            dimTimer = setTimeout(() => {
+                isScreenDimmed = false;
+                isBeingDragged = false;
+                draggingMob = null;
+                messageDiv.textContent = "";
+                dimTimer = null;
+                renderGame();
+            }, dimDuration);
+        }
+    }
+
+    // モブの移動ロジック
+    function moveMobs() {
+        if (player.x === goal.x && player.y === goal.y) {
+            return;
+        }
+
+        mobs.forEach(mob => {
+            const currentCell = maze[mob.y][mob.x];
+            const possibleMoves = [];
+
+            // 移動可能な方向と境界線をチェック
+            if (!currentCell.top && mob.y > 0) possibleMoves.push(0);
+            if (!currentCell.right && mob.x < currentMazeCols - 1) possibleMoves.push(1);
+            if (!currentCell.bottom && mob.y < currentMazeRows - 1) possibleMoves.push(2);
+            if (!currentCell.left && mob.x > 0) possibleMoves.push(3);
+
+            if (possibleMoves.length > 0) {
+                const randomDirection = possibleMoves[Math.floor(Math.random() * possibleMoves.length)];
+                
+                // 次の移動先を計算
+                let nextX = mob.x;
+                let nextY = mob.y;
+                switch (randomDirection) {
+                    case 0: nextY--; break;
+                    case 1: nextX++; break;
+                    case 2: nextY++; break;
+                    case 3: nextX--; break;
+                }
+
+                // 境界チェックと移動
+                if (nextX >= 0 && nextX < currentMazeCols && nextY >= 0 && nextY < currentMazeRows) {
+                    mob.x = nextX;
+                    mob.y = nextY;
+                    mob.direction = randomDirection;
+
+                    // プレイヤーを引きずっている場合、プレイヤーも同じ位置に移動
+                    if (isBeingDragged && mob === draggingMob) {
+                        player.x = mob.x;
+                        player.y = mob.y;
+                    }
+                }
+            }
+        });
+        
+        // 通常の衝突判定
+        if (!isBeingDragged) {
+            const caughtMob = mobs.find(mob => mob.x === player.x && mob.y === player.y);
+            if (caughtMob) {
+                startDimEffect(caughtMob);
+            }
+        }
+
+        renderGame();
+    }
+
+    // モブの移動ループを開始する関数
+    function startMobMovementLoop() {
+        clearTimeout(mobMovementTimeout);
+        if (isAutoPlaying || player.x === goal.x && player.y === goal.y) {
+            return;
+        }
+        
+        const mobSpeed = isBeingDragged ? 200 : 500; // 引きずられている間は高速化 (200ms)、通常時は500ms
+        
+        mobMovementTimeout = setTimeout(() => {
+            moveMobs();
+            startMobMovementLoop(); // 再帰的に呼び出し
+        }, mobSpeed);
+    }
+
+    function drawPseudo3D() {
+        const viewDistance = 10;
+        const viewWidth = canvas3D.width;
+        const viewHeight = canvas3D.height;
+        const horizonY = viewHeight / 2;
+        const halfWidth = viewWidth / 2;
+        const playerHeight = 0.5;
+        const sideLimit = 5;
+
+        ctx3D.clearRect(0, 0, viewWidth, viewHeight);
+        ctx3D.strokeStyle = 'black';
+        ctx3D.lineWidth = 2;
+
+        const checkWall = (x, y, wallType) => {
+            if (x >= 0 && x < currentMazeCols && y >= 0 && y < currentMazeRows) {
+                const cell = maze[y][x];
+                switch (wallType) {
+                    case 'top': return cell.top;
+                    case 'right': return cell.right;
+                    case 'bottom': return cell.bottom;
+                    case 'left': return cell.left;
+                }
+            }
+            return true;
+        };
+
+        // Draw from far to near (z-buffer-like effect)
+        for (let d = viewDistance; d >= 0; d--) {
+            let baseBrightness;
+            if (isScreenDimmed) {
+                if (d === 0) {
+                    baseBrightness = 30; // 手前は明るく
+                } else if (d === 1) {
+                    baseBrightness = 10; // 1セル先は少し暗く
+                } else {
+                    baseBrightness = 3; // 2セル先以降は非常に暗く
+                }
+            } else {
+                baseBrightness = 30 - (d * 10);
+                if (baseBrightness < 15) baseBrightness = 15;
+            }
+
+            const perspective_d = viewWidth / (d + 1);
+            const y_top_d = horizonY - perspective_d * playerHeight;
+            const y_bottom_d = horizonY + perspective_d * (1 - playerHeight);
+            const perspective_d_plus_1 = viewWidth / (d + 2);
+            const y_top_d_plus_1 = horizonY - perspective_d_plus_1 * playerHeight;
+            const y_bottom_d_plus_1 = horizonY + perspective_d_plus_1 * (1 - playerHeight);
+
+            // Draw floors and ceilings
+            const ceilingGradient = ctx3D.createLinearGradient(0, y_top_d, 0, y_top_d_plus_1);
+            ceilingGradient.addColorStop(0, `hsl(210, 20%, ${baseBrightness + 5}%)`);
+            ceilingGradient.addColorStop(1, `hsl(210, 20%, ${baseBrightness}%)`);
+            ctx3D.fillStyle = ceilingGradient;
+            ctx3D.fillRect(0, y_top_d_plus_1, viewWidth, y_top_d - y_top_d_plus_1);
+
+            const floorGradient = ctx3D.createLinearGradient(0, y_bottom_d, 0, y_bottom_d_plus_1);
+            floorGradient.addColorStop(0, `hsl(210, 20%, ${baseBrightness + 5}%)`);
+            floorGradient.addColorStop(1, `hsl(210, 20%, ${baseBrightness}%)`);
+            ctx3D.fillStyle = floorGradient;
+            ctx3D.fillRect(0, y_bottom_d_plus_1, viewWidth, y_bottom_d - y_bottom_d_plus_1);
+
+
+            // Draw walls, mobs, and goal
+            for (let s = sideLimit; s >= -sideLimit; s--) {
+                const px = player.x;
+                const py = player.y;
+
+                let cellX, cellY;
+                switch (player.direction) {
+                    case 0: cellX = px + s; cellY = py - d; break;
+                    case 1: cellX = px + d; cellY = py + s; break;
+                    case 2: cellX = px - s; cellY = py + d; break;
+                    case 3: cellX = px - d; cellY = py - s; break;
+                }
+
+                const x_d = (offset) => halfWidth + offset * perspective_d;
+                const x_d_plus_1 = (offset) => halfWidth + offset * perspective_d_plus_1;
+
+                const isOutOfBounds = cellX < 0 || cellX >= currentMazeCols || cellY < 0 || cellY >= currentMazeRows;
+                const isGoal = (cellX === goal.x && cellY === goal.y);
+                const isMob = mobs.some(mob => mob.x === cellX && mob.y === cellY);
+
+                // 壁の描画情報
+                let wallInfo = {
+                    front: false,
+                    left: false,
+                    right: false
+                };
+
+                if (isOutOfBounds) {
+                    wallInfo.front = true;
+                    wallInfo.left = true;
+                    wallInfo.right = true;
+                } else {
+                    let frontWallType, leftWallType, rightWallType;
+                    switch (player.direction) {
+                        case 0: frontWallType = 'top'; leftWallType = 'left'; rightWallType = 'right'; break;
+                        case 1: frontWallType = 'right'; leftWallType = 'top'; rightWallType = 'bottom'; break;
+                        case 2: frontWallType = 'bottom'; leftWallType = 'right'; rightWallType = 'left'; break;
+                        case 3: frontWallType = 'left'; leftWallType = 'bottom'; rightWallType = 'top'; break;
+                    }
+
+                    // ゴールがいるセルの正面には壁を描画しない
+                    if (!isGoal) {
+                        wallInfo.front = checkWall(cellX, cellY, frontWallType);
+                    }
+                    wallInfo.left = checkWall(cellX, cellY, leftWallType);
+                    wallInfo.right = checkWall(cellX, cellY, rightWallType);
+                }
+
+                // オブジェクトの描画
+                if (isGoal) {
+                    const goalImage = document.getElementById('goalImage');
+                    if (goalImage && goalImage.complete) {
+                        const imageSize = 300 / (d + 1);
+                        const imageX = halfWidth + s * perspective_d_plus_1 - imageSize / 2;
+                        const imageY = y_bottom_d_plus_1 - imageSize;
+                        ctx3D.drawImage(goalImage, imageX, imageY, imageSize, imageSize);
+                    } else {
+                        const starSize = 300 / (d + 1);
+                        const starColor = `hsl(60, 100%, ${50 + baseBrightness}%)`;
+                        const starX = halfWidth + s * perspective_d_plus_1;
+                        const starY = y_bottom_d_plus_1 - starSize;
+                        ctx3D.fillStyle = starColor;
+                        ctx3D.font = `${starSize}px sans-serif`;
+                        ctx3D.textAlign = 'center';
+                        ctx3D.textBaseline = 'middle';
+                        ctx3D.fillText('★', starX, starY);
+                    }
+                } else if (isMob) {
+                    const mob = mobs.find(m => m.x === cellX && m.y === cellY);
+                    if (mob && mob.image && mob.image.complete) {
+                        const mobSize = 300 / (d + 1);
+                        const mobX = halfWidth + s * perspective_d_plus_1 - mobSize / 2;
+                        const mobY = y_bottom_d_plus_1 - mobSize;
+                        ctx3D.drawImage(mob.image, mobX, mobY, mobSize, mobSize);
+                    }
+                }
+
+                // 壁の描画
+                const gradFront = ctx3D.createLinearGradient(0, y_top_d_plus_1, 0, y_bottom_d_plus_1);
+                gradFront.addColorStop(0, `hsl(210, 10%, ${Math.max(3, baseBrightness)}%)`);
+                gradFront.addColorStop(1, `hsl(210, 10%, ${Math.max(3, baseBrightness + 20)}%)`);
+                ctx3D.fillStyle = gradFront;
+                if (wallInfo.front) {
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(x_d_plus_1(-0.5 + s), y_top_d_plus_1);
+                    ctx3D.lineTo(x_d_plus_1(0.5 + s), y_top_d_plus_1);
+                    ctx3D.lineTo(x_d_plus_1(0.5 + s), y_bottom_d_plus_1);
+                    ctx3D.lineTo(x_d_plus_1(-0.5 + s), y_bottom_d_plus_1);
+                    ctx3D.closePath();
+                    ctx3D.fill();
+                    ctx3D.stroke();
+                }
+
+                const gradLeft = ctx3D.createLinearGradient(0, y_top_d, 0, y_bottom_d);
+                gradLeft.addColorStop(0, `hsl(210, 10%, ${Math.max(3, baseBrightness)}%)`);
+                gradLeft.addColorStop(1, `hsl(210, 10%, ${Math.max(3, baseBrightness + 20)}%)`);
+                ctx3D.fillStyle = gradLeft;
+                if (wallInfo.left) {
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(x_d(-0.5 + s), y_top_d);
+                    ctx3D.lineTo(x_d_plus_1(-0.5 + s), y_top_d_plus_1);
+                    ctx3D.lineTo(x_d_plus_1(-0.5 + s), y_bottom_d_plus_1);
+                    ctx3D.lineTo(x_d(-0.5 + s), y_bottom_d);
+                    ctx3D.closePath();
+                    ctx3D.fill();
+                    ctx3D.stroke();
+                }
+
+                const gradRight = ctx3D.createLinearGradient(0, y_top_d, 0, y_bottom_d);
+                gradRight.addColorStop(0, `hsl(210, 10%, ${Math.max(3, baseBrightness)}%)`);
+                gradRight.addColorStop(1, `hsl(210, 10%, ${Math.max(3, baseBrightness + 20)}%)`);
+                ctx3D.fillStyle = gradRight;
+                if (wallInfo.right) {
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(x_d(0.5 + s), y_top_d);
+                    ctx3D.lineTo(x_d_plus_1(0.5 + s), y_top_d_plus_1);
+                    ctx3D.lineTo(x_d_plus_1(0.5 + s), y_bottom_d_plus_1);
+                    ctx3D.lineTo(x_d(0.5 + s), y_bottom_d);
+                    ctx3D.closePath();
+                    ctx3D.fill();
+                    ctx3D.stroke();
+                }
+            }
+        }
+    }
+    
+    function draw2D() {
+        const canvasWidth = canvas2D.clientWidth;
+        const canvasHeight = canvas2D.clientHeight;
+        canvas2D.width = canvasWidth;
+        canvas2D.height = canvasHeight;
+
+        ctx2D.clearRect(0, 0, canvasWidth, canvasHeight);
+        ctx2D.filter = isScreenDimmed ? 'brightness(30%)' : 'none';
+
+        const aspectRatio = currentMazeCols / currentMazeRows;
+        let drawWidth, drawHeight, offsetX, offsetY;
+
+        if (canvasWidth / canvasHeight > aspectRatio) {
+            drawHeight = canvasHeight;
+            drawWidth = canvasHeight * aspectRatio;
+            offsetX = (canvasWidth - drawWidth) / 2;
+            offsetY = 0;
+        } else {
+            drawWidth = canvasWidth;
+            drawHeight = canvasWidth / aspectRatio;
+            offsetX = 0;
+            offsetY = (canvasHeight - drawHeight) / 2;
+        }
+
+        const cellSize = drawWidth / currentMazeCols;
+
+        ctx2D.save();
+        ctx2D.translate(offsetX, offsetY);
+        ctx2D.strokeStyle = '#000';
+        ctx2D.lineWidth = 1;
+
+        const isVisited = (r, c) => visitedPath.some(p => p.x === c && p.y === r);
+
+        for (let r = 0; r < currentMazeRows; r++) {
+            for (let c = 0; c < currentMazeCols; c++) {
+                const cell = maze[r][c];
+                const x = c * cellSize;
+                const y = r * cellSize;
+
+                if (isChallengeMode && !isVisited(r, c) && !(r === start.y && c === start.x) && !(r === goal.y && c === goal.x)) {
+                    continue;
+                }
+
+                if (cell.top) {
+                    ctx2D.beginPath();
+                    ctx2D.moveTo(x, y);
+                    ctx2D.lineTo(x + cellSize, y);
+                    ctx2D.stroke();
+                }
+                if (cell.right) {
+                    ctx2D.beginPath();
+                    ctx2D.moveTo(x + cellSize, y);
+                    ctx2D.lineTo(x + cellSize, y + cellSize);
+                    ctx2D.stroke();
+                }
+                if (cell.bottom) {
+                    ctx2D.beginPath();
+                    ctx2D.moveTo(x + cellSize, y + cellSize);
+                    ctx2D.lineTo(x, y + cellSize);
+                    ctx2D.stroke();
+                }
+                if (cell.left) {
+                    ctx2D.beginPath();
+                    ctx2D.moveTo(x, y + cellSize);
+                    ctx2D.lineTo(x, y);
+                    ctx2D.stroke();
+                }
+            }
+        }
+
+        ctx2D.fillStyle = '#2ecc71';
+        ctx2D.fillRect(start.x * cellSize, start.y * cellSize, cellSize, cellSize);
+
+        ctx2D.fillStyle = '#f1c40f';
+        ctx2D.fillRect(goal.x * cellSize, goal.y * cellSize, cellSize, cellSize);
+
+        // モブを2Dマップに描画
+        mobs.forEach(mob => {
+            ctx2D.fillStyle = '#e74c3c';
+            ctx2D.beginPath();
+            ctx2D.arc(mob.x * cellSize + cellSize / 2, mob.y * cellSize + cellSize / 2, cellSize / 3, 0, Math.PI * 2);
+            ctx2D.fill();
+        });
+
+        ctx2D.fillStyle = '#3498db';
+        ctx2D.beginPath();
+        ctx2D.arc(player.x * cellSize + cellSize / 2, player.y * cellSize + cellSize / 2, cellSize / 3, 0, Math.PI * 2);
+        ctx2D.fill();
+
+        ctx2D.strokeStyle = '#3498db';
+        ctx2D.lineWidth = 2;
+        ctx2D.beginPath();
+        const arrowX = player.x * cellSize + cellSize / 2;
+        const arrowY = player.y * cellSize + cellSize / 2;
+        const arrowLength = cellSize / 2.5;
+
+        ctx2D.moveTo(arrowX, arrowY);
+        switch(player.direction) {
+            case 0: // 北
+                ctx2D.lineTo(arrowX, arrowY - arrowLength);
+                break;
+            case 1: // 東
+                ctx2D.lineTo(arrowX + arrowLength, arrowY);
+                break;
+            case 2: // 南
+                ctx2D.lineTo(arrowX, arrowY + arrowLength);
+                break;
+            case 3: // 西
+                ctx2D.lineTo(arrowX - arrowLength, arrowY);
+                break;
+        }
+        ctx2D.stroke();
+        ctx2D.restore();
+        ctx2D.filter = 'none';
+    }
+
+    function generateMazeDFS(r, c) {
+        maze[r][c].visited = true;
+        const directions = shuffle([[0, 1], [0, -1], [1, 0], [-1, 0]]);
+
+        for (const [dr, dc] of directions) {
+            const nr = r + dr;
+            const nc = c + dc;
+
+            if (nr >= 0 && nr < currentMazeRows && nc >= 0 && nc < currentMazeCols && !maze[nr][nc].visited) {
+                if (dr === 0 && dc === 1) {
+                    maze[r][c].right = false;
+                    maze[nr][nc].left = false;
+                } else if (dr === 0 && dc === -1) {
+                    maze[r][c].left = false;
+                    maze[nr][nc].right = false;
+                } else if (dr === 1 && dc === 0) {
+                    maze[r][c].bottom = false;
+                    maze[nr][nc].top = false;
+                } else if (dr === -1 && dc === 0) {
+                    maze[r][c].top = false;
+                    maze[nr][nc].bottom = false;
+                }
+                generateMazeDFS(nr, nc);
+            }
+        }
+    }
+
+    function generateMazePrim(startR, startC) {
+        const walls = [];
+
+        maze[startR][startC].visited = true;
+        addWalls(startR, startC, walls);
+
+        while (walls.length > 0) {
+            const wallIndex = Math.floor(Math.random() * walls.length);
+            const [r, c, dir] = walls[wallIndex];
+
+            let newR, newC;
+            if (dir === 'top') {
+                newR = r - 1;
+                newC = c;
+            } else if (dir === 'right') {
+                newR = r;
+                newC = c + 1;
+            } else if (dir === 'bottom') {
+                newR = r + 1;
+                newC = c;
+            } else {
+                newR = r;
+                newC = c - 1;
+            }
+
+            if (newR >= 0 && newR < currentMazeRows && newC >= 0 && newC < currentMazeCols && !maze[newR][newC].visited) {
+                if (dir === 'top') {
+                    maze[r][c].top = false;
+                    maze[newR][newC].bottom = false;
+                } else if (dir === 'right') {
+                    maze[r][c].right = false;
+                    maze[newR][newC].left = false;
+                } else if (dir === 'bottom') {
+                    maze[r][c].bottom = false;
+                    maze[newR][newC].top = false;
+                } else {
+                    maze[r][c].left = false;
+                    maze[newR][newC].right = false;
+                }
+
+                maze[newR][newC].visited = true;
+                addWalls(newR, newC, walls);
+            }
+
+            walls.splice(wallIndex, 1);
+        }
+    }
+
+    function addWalls(r, c, walls) {
+        if (r > 0 && !maze[r - 1][c].visited) walls.push([r, c, 'top']);
+        if (c < currentMazeCols - 1 && !maze[r][c + 1].visited) walls.push([r, c, 'right']);
+        if (r < currentMazeRows - 1 && !maze[r + 1][c].visited) walls.push([r, c, 'bottom']);
+        if (c > 0 && !maze[r][c - 1].visited) walls.push([r, c, 'left']);
+    }
+
+    function generateMazeRecursiveDivision(x, y, width, height) {
+        if (width < 2 || height < 2) {
+            return;
+        }
+
+        const horizontalSplit = height > width || (height === width && Math.random() < 0.5);
+
+        if (horizontalSplit) {
+            const wallY = y + Math.floor(Math.random() * (height - 1));
+            const passageX = x + Math.floor(Math.random() * width);
+
+            for (let i = x; i < x + width; i++) {
+                if (i !== passageX) {
+                    maze[wallY][i].bottom = true;
+                    if (wallY + 1 < currentMazeRows) maze[wallY + 1][i].top = true;
+                }
+            }
+
+            generateMazeRecursiveDivision(x, y, width, wallY - y + 1);
+            generateMazeRecursiveDivision(x, wallY + 1, width, y + height - (wallY + 1));
+        } else {
+            const wallX = x + Math.floor(Math.random() * (width - 1));
+            const passageY = y + Math.floor(Math.random() * height);
+
+            for (let i = y; i < y + height; i++) {
+                if (i !== passageY) {
+                    maze[i][wallX].right = true;
+                    if (wallX + 1 < currentMazeCols) maze[i][wallX + 1].left = true;
+                }
+            }
+
+            generateMazeRecursiveDivision(x, y, wallX - x + 1, height);
+            generateMazeRecursiveDivision(wallX + 1, y, x + width - (wallX + 1), height);
+        }
+    }
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function renderGame() {
+        drawPseudo3D();
+        draw2D();
+
+        if (player.x === goal.x && player.y === goal.y) {
+            messageDiv.textContent = "Clear!";
+            retryButton.style.display = 'block';
+            giveUpButton.style.display = 'none';
+            autoPlayButton.style.display = 'none';
+
+            isAutoPlaying = false;
+            isBeingDragged = false;
+            clearInterval(autoPlayInterval);
+            clearTimeout(mobMovementTimeout);
+            document.removeEventListener('keydown', handleKeyPress);
+            if (dimTimer) {
+                clearTimeout(dimTimer);
+                isScreenDimmed = false;
+                dimTimer = null;
+            }
+        } else if (!isScreenDimmed) {
+            messageDiv.textContent = "";
+        }
+    }
+
+    function handleKeyPress(e) {
+        if (player.x === goal.x && player.y === goal.y || isAutoPlaying || isScreenDimmed || isBeingDragged) {
+            return;
+        }
+
+        if (player.y >= currentMazeRows || player.y < 0 || player.x >= currentMazeCols || player.x < 0) {
+            return;
+        }
+        const currentCell = maze[player.y][player.x];
+
+        let newX = player.x;
+        let newY = player.y;
+
+        switch (e.key) {
+            case 'ArrowUp':
+                if (player.direction === 0 && !currentCell.top) newY--;
+                else if (player.direction === 1 && !currentCell.right) newX++;
+                else if (player.direction === 2 && !currentCell.bottom) newY++;
+                else if (player.direction === 3 && !currentCell.left) newX--;
+
+                if (newX >= 0 && newX < currentMazeCols && newY >= 0 && newY < currentMazeRows) {
+                    player.x = newX;
+                    player.y = newY;
+                }
+                break;
+            case 'ArrowDown':
+                let backX = player.x;
+                let backY = player.y;
+                let backCell = null;
+                if (player.direction === 0) {
+                    if (backY < currentMazeRows - 1) backCell = maze[backY + 1][backX];
+                    if (backCell && !backCell.top) backY++;
+                } else if (player.direction === 1) {
+                    if (backX > 0) backCell = maze[backY][backX - 1];
+                    if (backCell && !backCell.right) backX--;
+                } else if (player.direction === 2) {
+                    if (backY > 0) backCell = maze[backY - 1][backX];
+                    if (backCell && !backCell.bottom) backY--;
+                } else if (player.direction === 3) {
+                    if (backX < currentMazeCols - 1) backCell = maze[backY][backX + 1];
+                    if (backCell && !backCell.left) backX++;
+                }
+
+                if (backX >= 0 && backX < currentMazeCols && backY >= 0 && backY < currentMazeRows) {
+                    player.x = backX;
+                    player.y = backY;
+                }
+                break;
+            case 'ArrowLeft':
+                player.direction = (player.direction - 1 + 4) % 4;
+                break;
+            case 'ArrowRight':
+                player.direction = (player.direction + 1) % 4;
+                break;
+        }
+
+        if (!visitedPath.some(p => p.x === player.x && p.y === player.y)) {
+            visitedPath.push({ x: player.x, y: player.y });
+        }
+
+        // 移動後にモブと接触したかチェック
+        const caughtMob = mobs.find(mob => mob.x === player.x && mob.y === player.y);
+        if (caughtMob) {
+            startDimEffect(caughtMob);
+        }
+
+        renderGame();
+    }
+
+    function startGame() {
+        clearInterval(autoPlayInterval);
+        clearTimeout(mobMovementTimeout); // 以前のモブ移動を停止
+        if (dimTimer) { // 前回のプレイで残っているタイマーをクリア
+            clearTimeout(dimTimer);
+            isScreenDimmed = false;
+            dimTimer = null;
+        }
+        isAutoPlaying = false;
+        isBeingDragged = false;
+        autoPlayButton.textContent = "オートプレイ";
+
+        canvas3D.width = 800;
+        canvas3D.height = 600;
+        canvas2D.width = 300;
+        canvas2D.height = 600;
+
+        start = { x: 0, y: 0 };
+        goal = { x: currentMazeCols - 1, y: currentMazeRows - 1 };
+
+        const selectedAlgorithm = mazeAlgorithmSelect.value;
+        if (selectedAlgorithm === 'recursiveDivision') {
+            initializeMaze(currentMazeRows, currentMazeCols, false);
+            generateMazeRecursiveDivision(0, 0, currentMazeCols, currentMazeRows);
+            for (let c = 0; c < currentMazeCols; c++) {
+                maze[0][c].top = true;
+                maze[currentMazeRows - 1][c].bottom = true;
+            }
+            for (let r = 0; r < currentMazeRows; r++) {
+                maze[r][0].left = true;
+                maze[r][currentMazeCols - 1].right = true;
+            }
+        } else {
+            initializeMaze(currentMazeRows, currentMazeCols, true);
+            if (selectedAlgorithm === 'prim') {
+                generateMazePrim(0, 0);
+            } else {
+                generateMazeDFS(0, 0);
+            }
+        }
+        
+        initMobs(); // モブを迷路が生成された後に初期化
+
+        player.x = start.x;
+        player.y = start.y;
+        player.direction = 1;
+
+        visitedPath = [];
+        visitedPath.push({ x: player.x, y: player.y });
+
+        document.removeEventListener('keydown', handleKeyPress);
+        document.addEventListener('keydown', handleKeyPress);
+
+        messageDiv.textContent = "";
+        retryButton.style.display = 'none';
+        giveUpButton.style.display = 'inline-block';
+        autoPlayButton.style.display = 'inline-block';
+        
+        startMobMovementLoop(); // モブの移動ループを開始
+
+        renderGame();
+    }
+
+    function toggleAutoPlay() {
+        if (isScreenDimmed || isBeingDragged) return;
+
+        isAutoPlaying = !isAutoPlaying;
+        if (isAutoPlaying) {
+            autoPlayButton.textContent = "手動プレイに戻る";
+            document.removeEventListener('keydown', handleKeyPress);
+            clearTimeout(mobMovementTimeout);
+            
+            pathfindingSolution = [];
+            findPathForAutoPlay();
+
+            if (pathfindingSolution.length > 0) {
+                startAutoPlay();
+            } else {
+                messageDiv.textContent = "オートプレイ: ゴールへの道が見つかりませんでした。";
+                isAutoPlaying = false;
+                autoPlayButton.textContent = "オートプレイ";
+                document.addEventListener('keydown', handleKeyPress);
+                startMobMovementLoop();
+            }
+        } else {
+            autoPlayButton.textContent = "オートプレイ";
+            document.addEventListener('keydown', handleKeyPress);
+            clearInterval(autoPlayInterval);
+            autoPlayInterval = null;
+            startMobMovementLoop();
+        }
+    }
+
+    function startAutoPlay() {
+        let pathIndex = 1;
+        clearInterval(autoPlayInterval);
+        autoPlayInterval = null;
+
+        if (!pathfindingSolution || pathfindingSolution.length <= 1) {
+            messageDiv.textContent = "オートプレイ: ゴールへの道が見つかりませんでした。";
+            isAutoPlaying = false;
+            autoPlayButton.textContent = "オートプレイ";
+            document.addEventListener('keydown', handleKeyPress);
+            return;
+        }
+
+        const autoPlaySpeed = parseInt(autoPlaySpeedSelect.value, 10);
+
+        autoPlayInterval = setInterval(() => {
+            if (pathIndex < pathfindingSolution.length) {
+                const nextMove = pathfindingSolution[pathIndex];
+                const prevMove = pathfindingSolution[pathIndex - 1];
+
+                if (!nextMove || !prevMove) {
+                    clearInterval(autoPlayInterval);
+                    autoPlayInterval = null;
+                    messageDiv.textContent = "オートプレイ中にエラーが発生しました。";
+                    isAutoPlaying = false;
+                    autoPlayButton.textContent = "オートプレイ";
+                    document.addEventListener('keydown', handleKeyPress);
+                    return;
+                }
+
+                if (nextMove.x > prevMove.x) {
+                    player.direction = 1;
+                } else if (nextMove.x < prevMove.x) {
+                    player.direction = 3;
+                } else if (nextMove.y > prevMove.y) {
+                    player.direction = 2;
+                } else if (nextMove.y < prevMove.y) {
+                    player.direction = 0;
+                }
+
+                player.x = nextMove.x;
+                player.y = nextMove.y;
+
+                if (!visitedPath.some(p => p.x === player.x && p.y === player.y)) {
+                    visitedPath.push({ x: player.x, y: player.y });
+                }
+
+                renderGame();
+
+                if (player.x === goal.x && player.y === goal.y) {
+                    clearInterval(autoPlayInterval);
+                    autoPlayInterval = null;
+                    messageDiv.textContent = "オートプレイ完了！";
+                    isAutoPlaying = false;
+                    autoPlayButton.textContent = "オートプレイ";
+                    document.addEventListener('keydown', handleKeyPress);
+                }
+                pathIndex++;
+            } else {
+                clearInterval(autoPlayInterval);
+                autoPlayInterval = null;
+                isAutoPlaying = false;
+                autoPlayButton.textContent = "オートプレイ";
+                document.addEventListener('keydown', handleKeyPress);
+            }
+        }, autoPlaySpeed);
+    }
+
+    function findPathForAutoPlay() {
+        if (!maze || maze.length === 0 || start.x < 0 || start.x >= currentMazeCols || start.y < 0 || start.y >= currentMazeRows) {
+            pathfindingSolution = [];
+            return;
+        }
+
+        const queue = [];
+        const visitedAutoPlay = Array(currentMazeRows).fill(null).map(() => Array(currentMazeCols).fill(false));
+
+        queue.push({ x: start.x, y: start.y, path: [{ x: start.x, y: start.y }] });
+        visitedAutoPlay[start.y][start.x] = true;
+
+        while (queue.length > 0) {
+            const { x, y, path } = queue.shift();
+
+            if (y < 0 || y >= currentMazeRows || x < 0 || x >= currentMazeCols) {
+                continue;
+            }
+
+            if (x === goal.x && y === goal.y) {
+                pathfindingSolution = path;
+                return;
+            }
+
+            const currentCell = maze[y][x];
+
+            if (y > 0 && !currentCell.top) {
+                const ny = y - 1;
+                const nx = x;
+                if (ny >= 0 && ny < currentMazeRows && !visitedAutoPlay[ny][nx]) {
+                    visitedAutoPlay[ny][nx] = true;
+                    const newPath = [...path, { x: nx, y: ny }];
+                    queue.push({ x: nx, y: ny, path: newPath });
+                }
+            }
+            if (y < currentMazeRows - 1 && !currentCell.bottom) {
+                const ny = y + 1;
+                const nx = x;
+                if (ny >= 0 && ny < currentMazeRows && !visitedAutoPlay[ny][nx]) {
+                    visitedAutoPlay[ny][nx] = true;
+                    const newPath = [...path, { x: nx, y: ny }];
+                    queue.push({ x: nx, y: ny, path: newPath });
+                }
+            }
+            if (x > 0 && !currentCell.left) {
+                const ny = y;
+                const nx = x - 1;
+                if (nx >= 0 && nx < currentMazeCols && !visitedAutoPlay[ny][nx]) {
+                    visitedAutoPlay[ny][nx] = true;
+                    const newPath = [...path, { x: nx, y: ny }];
+                    queue.push({ x: nx, y: ny, path: newPath });
+                }
+            }
+            if (x < currentMazeCols - 1 && !currentCell.right) {
+                const ny = y;
+                const nx = x + 1;
+                if (nx >= 0 && nx < currentMazeCols && !visitedAutoPlay[ny][nx]) {
+                    visitedAutoPlay[ny][nx] = true;
+                    const newPath = [...path, { x: nx, y: ny }];
+                    queue.push({ x: nx, y: ny, path: newPath });
+                }
+            }
+        }
+        pathfindingSolution = [];
+    }
+    </script>
+</body>
+</html>
